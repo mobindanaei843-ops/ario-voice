@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ضبط ویس | آریو</title>
+<style>
+body{font-family:Vazirmatn,Tahoma,sans-serif;background:#10141A;color:#E5E7E8;min-height:100vh;margin:0;display:flex;align-items:center;justify-content:center;text-align:center}
+main{width:100%;max-width:360px;padding:24px}
+button{font:inherit;border:0;border-radius:99px;padding:12px 26px;margin:6px;cursor:pointer;background:#B6AA92;color:#10141A}
+#rec{width:140px;height:140px;border-radius:50%;background:#6E735C;color:#fff;font-size:20px}
+#rec.on{background:#8a3b32}
+audio{width:100%;margin:14px 0}
+[hidden]{display:none!important}
+#time{font-size:28px;margin:12px 0}
+</style>
+</head>
+<body>
+<main>
+  <h2>ضبط ویس</h2>
+  <p id="msg">دکمه را بزنید و صحبت کنید (حداکثر ۵ دقیقه).</p>
+  <div id="time">۰:۰۰</div>
+  <button id="rec" type="button">شروع</button>
+  <div id="after" hidden>
+    <audio id="play" controls></audio>
+    <button id="send" type="button">ارسال</button>
+    <button id="again" type="button">دوباره</button>
+  </div>
+</main>
+<script>
+var $ = function (id) { return document.getElementById(id); };
+// صدا فقط به برنامه‌ی Apps Script که این صفحه را باز کرده برمی‌گردد
+var target = decodeURIComponent(location.hash.slice(1));
+var valid = window.opener && /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(target);
+var recorder, chunks, blob, timer, seconds, busy = false;
+function fa(n) { return n.toLocaleString('fa-IR', {minimumIntegerDigits: 2}); }
+function clock() { $('time').textContent = Math.floor(seconds / 60).toLocaleString('fa-IR') + ':' + fa(seconds % 60); }
+if (!valid) { $('msg').textContent = 'این صفحه را از داخل پنل آریو باز کنید (در مرورگر Chrome یا Safari).'; $('rec').hidden = true; }
+function stop() { clearInterval(timer); if (recorder && recorder.state === 'recording') recorder.stop(); }
+$('rec').onclick = function () {
+  if (recorder && recorder.state === 'recording') return stop();
+  if (busy) return;
+  busy = true;
+  navigator.mediaDevices.getUserMedia({audio: true}).then(function (stream) {
+    var type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+    recorder = new MediaRecorder(stream, type ? {mimeType: type, audioBitsPerSecond: 32000} : {});
+    chunks = [];
+    recorder.ondataavailable = function (e) { chunks.push(e.data); };
+    recorder.onstop = function () {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      blob = new Blob(chunks, {type: (recorder.mimeType || type || 'audio/webm').split(';')[0]});
+      $('play').src = URL.createObjectURL(blob);
+      $('after').hidden = false; $('rec').hidden = true; $('rec').className = ''; $('rec').textContent = 'شروع';
+    };
+    recorder.start(1000);
+    busy = false; seconds = 0; clock();
+    $('rec').className = 'on'; $('rec').textContent = 'توقف';
+    timer = setInterval(function () { seconds++; clock(); if (seconds >= 300) stop(); }, 1000);
+  }).catch(function () { busy = false; $('msg').textContent = 'دسترسی به میکروفون داده نشد. از تنظیمات مرورگر اجازه بدهید.'; });
+};
+$('again').onclick = function () { $('after').hidden = true; $('rec').hidden = false; seconds = 0; clock(); };
+$('send').onclick = function () {
+  if (!window.opener || window.opener.closed) { $('msg').textContent = 'پنل بسته شده؛ دوباره از داخل پنل امتحان کنید.'; return; }
+  window.opener.postMessage({arioVoice: blob}, target);
+  $('msg').textContent = 'ارسال شد. این پنجره را ببندید.';
+  $('after').hidden = true;
+  setTimeout(function () { window.close(); }, 600);
+};
+</script>
+</body>
+</html>
